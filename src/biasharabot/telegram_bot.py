@@ -56,7 +56,7 @@ async def start(update: Update, contex: ContextTypes.DEFAULT_TYPE) -> None:
         "Sawa! BiasharaBot is ready. 🚀\n\n"
         "Just text me your daily business like you're talking to a friend:\n"
         "• 'Nimeuza laptop 25000'\n"
-        "• 'Nimenunua water pipes 2000 na fare 100'\n\n"
+        "• 'Nimenunua pipes 2000 na fare 100'\n\n"
         "Type /summary to see your profit for today."
     )
     await update.message.reply_text(welcome_msg)
