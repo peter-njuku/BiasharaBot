@@ -7,10 +7,10 @@ import logging
 from contextlib import asynccontextmanager
 
 # Direct imports from the root directory
-from bot import telegram_app
 from dotenv import load_dotenv
 from fastapi import FastAPI
 
+from telegram_bot import telegram_app
 from whatsapp_bot import app as whatsapp_app
 
 # --- Load Environment Variables ---
