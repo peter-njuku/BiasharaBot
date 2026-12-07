@@ -3,7 +3,7 @@ import os
 
 import httpx
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from supabase import Client, create_client
 
 from telegram_bot import DATABASE_URL, SERVICE_ROLE_KEY, parse_transaction
@@ -21,9 +21,14 @@ logging.basicConfig(
 
 
 @app.get("/webhook")
-async def verify_webhook(hub_mode: str, hub_challenge: str, hub_verify_token: str):
+async def verify_webhook(
+    hub_mode: str = Query(None, alias="hub.mode"),
+    hub_challenge: str = Query(None, alias="hub.challenge"),
+    hub_verify_token: str = Query(None, alias="hub.verify_token"),
+):
     if hub_mode == "subscribe" and hub_verify_token == VERIFY_TOKEN:
-        return int(hub_challenge)
+        # Return the raw challenge as plain text, not as an int or JSON
+        return Response(content=hub_challenge, media_type="text/plain")
     raise HTTPException(status_code=403, detail="Verification token mismatch")
 
 
