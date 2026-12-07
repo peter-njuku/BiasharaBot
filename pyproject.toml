@@ -2,7 +2,7 @@
 name = "biasharabot"
 version = "0.1.0"
 description = "Add your description here"
-readme = "README.md"
+
 authors = [
     { name = "peter-njuku", email = "njuku2005@gmail.com" }
 ]
