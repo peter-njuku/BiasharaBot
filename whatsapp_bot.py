@@ -6,7 +6,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
 from supabase import Client, create_client
 
-from .telegram_bot import DATABASE_URL, SERVICE_ROLE_KEY, parse_transaction
+from telegram_bot import DATABASE_URL, SERVICE_ROLE_KEY, parse_transaction
 
 load_dotenv()
 WA_TOKEN = os.getenv("WHATSAPP_TOKEN")
