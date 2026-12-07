@@ -38,17 +38,21 @@ async def handlewebhook(request: Request):
 
     try:
         entry = data["entry"][0]
-        changes = data["changes"][0]
+        changes = entry["changes"][0]
         value = changes["value"]
 
         if "messages" not in value:
             return {"success": True}
 
-        message = value["message"][0]
+        message = value["messages"][0]
         phone_number = message["from"]
+        if message.get("type") != "text":
+            return {"success": True}
+            
         text = message["text"]["body"]
 
     except (KeyError, IndexError):
+        logging.warning(f"Unparseable webhook payload: {e} | data={data}")
         return {"success": True}
 
     tx_type, amount = parse_transaction(text)
@@ -84,7 +88,9 @@ async def send_whatsapp_message(to_number: str, message: str):
         "text": {"body": message},
     }
 
-    async with httpx.AsyncClient() as client:
+    async with httpx.AsyncClient(timeout=10.0) as client:
         response = await client.post(url, json=payload, headers=headers)
-        if response.status_code != 200:
-            logging.error(f"Failed to send WhatsApp message: {response.text}")
+        if response.status_code >= 300:
+            logging.error(
+                f"WhatsApp send failed [{response.status_code}]: {response.text}"
+            )
