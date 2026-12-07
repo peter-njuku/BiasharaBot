@@ -56,7 +56,7 @@ async def start(update: Update, contex: ContextTypes.DEFAULT_TYPE) -> None:
         "Sawa! BiasharaBot is ready. 🚀\n\n"
         "Just text me your daily business like you're talking to a friend:\n"
         "• 'Nimeuza laptop 25000'\n"
-        "• 'Nimenunua pipes 2000 na fare 100'\n\n"
+        "• 'Nimenunua water pipes 2000 na fare 100'\n\n"
         "Type /summary to see your profit for today."
     )
     await update.message.reply_text(welcome_msg)
@@ -120,7 +120,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         )
 
 
-def main() -> None:
+def creat_telegram_app() -> Application:
     if not TELEGRAM_TOKEN:
         print("No telegram token")
         return
@@ -138,9 +138,7 @@ def main() -> None:
         MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message)
     )
 
-    print("Bot is polling...")
-    application.run_polling(allowed_updates=Update.ALL_TYPES)
+    return application
 
 
-if __name__ == "__main__":
-    main()
+telegram_app = creat_telegram_app()
