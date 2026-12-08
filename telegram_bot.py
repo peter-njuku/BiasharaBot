@@ -1,13 +1,14 @@
 import logging
 import os
-import re
-from datetime import datetime, timezone
+from collections import defaultdict
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from dotenv import load_dotenv
 
 load_dotenv()
-from supabase import Client, create_client
+
 from telegram import Update
 from telegram.ext import (
     Application,
@@ -19,13 +20,12 @@ from telegram.ext import (
 from telegram.request import HTTPXRequest
 
 from src.biasharabot.database import supabase
+from src.parser.extractor import extract_transactions
+from src.parser.segmenter import segment_transactions
+from src.parser.tokenizer import tokenize
 
 NAIROBI = ZoneInfo("Africa/Nairobi")
-
-
 TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN")
-DATABASE_URL = os.getenv("DATABASE_URL")
-SERVICE_ROLE_KEY = os.getenv("SERVICE_ROLE_KEY")
 
 
 logging.basicConfig(
@@ -33,100 +33,194 @@ logging.basicConfig(
     level=logging.INFO,
 )
 
-
-def parse_transaction(text: str) -> tuple[str | None, int | None]:
-    text = text.lower().strip()
-
-    sale_pattern = r"(?:nimeuza|imetoka|sale|mauzo|kupata|umepata).*?(\d+)"
-    sales_match = re.search(sale_pattern, text)
-
-    expense_pattern = (
-        r"(?:nimenunua|nimebuy|nimebai|imetoka|expense|gharama|fare|kula|lipa).*?(\d+)"
-    )
-    expense_match = re.search(expense_pattern, text)
-
-    if sales_match:
-        return "sale", int(sales_match.group(1))
-    elif expense_match:
-        return "expense", int(expense_match.group(1))
-    return None, None
+logger = logging.getLogger(__name__)
 
 
-async def start(update: Update, contex: ContextTypes.DEFAULT_TYPE) -> None:
-    chat_id = update.effective_chat.id
+async def start(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+) -> None:
     welcome_msg = (
-        "Sawa! BiasharaBot is ready. 🚀\n\n"
-        "Just text me your daily business like you're talking to a friend:\n"
-        "• 'Nimeuza laptop 25000'\n"
-        "• 'Nimenunua water pipes 2000 na fare 100'\n\n"
-        "Type /summary to see your profit for today."
+        "Welcome to BiasharaBot! 🚀\n\n"
+        "I'm here to help you track your business transactions.\n\n"
+        "Simply send me your sales and expenses in ordinary language.\n\n"
+        "Examples:\n"
+        "• Sold sugar for 500\n"
+        "• Bought cooking oil for 250\n"
+        "• Sold maize for KES 4,500 and beans for 2,000\n"
+        "• Paid transport 150\n\n"
+        "I can handle multiple transactions in one message.\n\n"
+        "Use /summary to see your daily business performance."
     )
-    await update.message.reply_text(welcome_msg)
+
+    await update.effective_message.reply_text(welcome_msg)
 
 
-async def summary(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def summary(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+) -> None:
     chat_id = update.effective_chat.id
 
     today_nairobi = datetime.now(NAIROBI).replace(
-        hour=0, minute=0, second=0, microsecond=0
+        hour=0,
+        minute=0,
+        second=0,
+        microsecond=0,
     )
+
+    tomorrow_nairobi = today_nairobi + timedelta(days=1)
+
     today_utc = today_nairobi.astimezone(timezone.utc)
-    response = (
-        supabase.table("transactions")
-        .select("*")
-        .eq("chat_id", chat_id)
-        .gte("created_at", today_utc.isoformat())
-        .execute()
-    )
-    transactions = response.data
+    tomorrow_utc = tomorrow_nairobi.astimezone(timezone.utc)
 
-    total_sales = sum(t["amount"] for t in transactions if t["type"] == "sale")
-    total_expenses = sum(t["amount"] for t in transactions if t["type"] == "expense")
-    profit = total_sales - total_expenses
-    summary_msg = (
-        f"📊 *Daily Summary*\n\n"
-        f"💰 Total Sales: KES {total_sales:,.0f}\n"
-        f"📉 Total Expenses: KES {total_expenses:,.0f}\n"
-        f"✨ *Net Profit: KES {profit:,.0f}*\n\n"
-        f"Keep it up! Faida ni halali."
-    )
-    await update.message.reply_text(summary_msg, parse_mode="Markdown")
-
-
-async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    chat_id = update.effective_chat.id
-    text = update.message.text
-
-    tx_type, amount = parse_transaction(text)
-    if tx_type is not None and amount is not None and amount > 0:
-        supabase.table("transactions").insert(
-            {
-                "chat_id": chat_id,
-                "type": tx_type,
-                "amount": amount,
-                "description": text,
-            }
-        ).execute()
-
-        if tx_type == "sale":
-            await update.message.reply_text(
-                f"✅ Recorded! Sale of KES {amount:,.0f}. Mauzo yameingia!"
-            )
-        else:
-            await update.message.reply_text(
-                f"✅ Recorded! Expense of KES {amount:,.0f}. Gharama imekwenda."
-            )
-    else:
-        await update.message.reply_text(
-            "Samahani, sikuweza kuelewa. Tafadhali andika kitu kama 'Nimeuza 500' au 'Nimenunua 200'."
+    try:
+        response = (
+            supabase.table("transactions")
+            .select("type, amount, currency")
+            .eq("chat_id", chat_id)
+            .gte("created_at", today_utc.isoformat())
+            .lt("created_at", tomorrow_utc.isoformat())
+            .execute()
         )
 
+        transactions = response.data
 
-def create_telegram_app() -> Application:
-    if not TELEGRAM_TOKEN:
-        print("No telegram token")
+    except Exception:
+        logger.exception("Failed to retrieve daily transactions")
+
+        await update.effective_message.reply_text(
+            "Sorry, I couldn't retrieve your daily summary. Please try again."
+        )
         return
-    request = HTTPXRequest(connect_timeout=30.0, read_timeout=30.0)
+
+    if not transactions:
+        await update.effective_message.reply_text(
+            "You haven't recorded any transactions today yet."
+        )
+        return
+
+    totals = defaultdict(
+        lambda: {
+            "sales": Decimal("0"),
+            "expenses": Decimal("0"),
+        }
+    )
+
+    for transaction in transactions:
+        currency = transaction.get("currency") or "KES"
+        amount = Decimal(str(transaction["amount"]))
+
+        if transaction["type"] == "sale":
+            totals[currency]["sales"] += amount
+
+        elif transaction["type"] == "expense":
+            totals[currency]["expenses"] += amount
+
+    summary_lines = ["📊 Daily Business Summary\n"]
+
+    for currency, values in sorted(totals.items()):
+        sales = values["sales"]
+        expenses = values["expenses"]
+        profit = sales - expenses
+
+        summary_lines.extend(
+            [
+                f"💰 Sales: {currency} {sales:,.2f}",
+                f"📉 Expenses: {currency} {expenses:,.2f}",
+                f"✨ Net Profit: {currency} {profit:,.2f}",
+                "",
+            ]
+        )
+
+    summary_lines.append("Keep growing your business! 🚀")
+
+    await update.effective_message.reply_text("\n".join(summary_lines))
+
+
+async def handle_message(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+) -> None:
+    chat_id = update.effective_chat.id
+    text = update.effective_message.text
+
+    # 1. Tokenize the message
+    tokens = tokenize(text)
+
+    # 2. Identify transaction segments
+    segments = segment_transactions(tokens)
+
+    # 3. Extract transactions
+    transactions = extract_transactions(segments)
+
+    if not transactions:
+        await update.effective_message.reply_text(
+            "I couldn't identify a valid transaction in your message.\n\n"
+            "Please try something like:\n"
+            "• Sold sugar for 500\n"
+            "• Bought cooking oil for 250\n"
+            "• Paid transport 150"
+        )
+        return
+
+    # Prepare all transactions for database insertion
+    records = []
+
+    for transaction in transactions:
+        records.append(
+            {
+                "chat_id": chat_id,
+                "type": transaction.transaction_type,
+                "amount": str(transaction.amount),
+                "currency": transaction.currency or "KES",
+                "description": transaction.description,
+            }
+        )
+
+    # Save transactions
+    try:
+        supabase.table("transactions").insert(records).execute()
+
+    except Exception:
+        logger.exception("Failed to save transactions")
+
+        await update.effective_message.reply_text(
+            "Sorry, I couldn't save your transactions. " "Please try again later."
+        )
+        return
+
+    # Build confirmation message
+    confirmation_lines = [
+        f"✅ Successfully recorded {len(transactions)} transaction(s)!\n"
+    ]
+
+    for transaction in transactions:
+        transaction_type = transaction.transaction_type.capitalize()
+        currency = transaction.currency or "KES"
+        description = transaction.description or "No description"
+
+        confirmation_lines.append(
+            f"• {transaction_type}: "
+            f"{currency} {transaction.amount:,.2f} "
+            f"— {description}"
+        )
+
+    confirmation_lines.append("\nUse /summary to view your daily performance.")
+
+    await update.effective_message.reply_text("\n".join(confirmation_lines))
+
+
+def create_telegram_app() -> Application | None:
+    if not TELEGRAM_TOKEN:
+        logger.error("TELEGRAM_TOKEN is not configured")
+        return None
+
+    request = HTTPXRequest(
+        connect_timeout=30.0,
+        read_timeout=30.0,
+    )
+
     application = (
         Application.builder()
         .token(TELEGRAM_TOKEN)
@@ -134,10 +228,15 @@ def create_telegram_app() -> Application:
         .get_updates_request(request)
         .build()
     )
+
     application.add_handler(CommandHandler("start", start))
     application.add_handler(CommandHandler("summary", summary))
+
     application.add_handler(
-        MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message)
+        MessageHandler(
+            filters.TEXT & ~filters.COMMAND,
+            handle_message,
+        )
     )
 
     return application
