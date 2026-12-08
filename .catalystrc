@@ -1,0 +1,30 @@
+{
+  "defaults": {
+    "project": 1,
+    "env": 1
+  },
+  "actives": {
+    "project": 1,
+    "env": 1
+  },
+  "projects": [
+    {
+      "idx": 1,
+      "id": "180323000000014023",
+      "name": "Project-Rainfall",
+      "domain": {
+        "id": "10141264612",
+        "name": "project-rainfall-950457424.development"
+      },
+      "timezone": "Africa/Nairobi",
+      "env": [
+        {
+          "idx": 1,
+          "id": "950457424",
+          "name": "Development",
+          "type": 3
+        }
+      ]
+    }
+  ]
+}

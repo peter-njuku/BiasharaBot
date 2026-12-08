@@ -5,6 +5,8 @@ from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 from dotenv import load_dotenv
+
+load_dotenv()
 from supabase import Client, create_client
 from telegram import Update
 from telegram.ext import (
@@ -16,15 +18,15 @@ from telegram.ext import (
 )
 from telegram.request import HTTPXRequest
 
+from src.biasharabot.database import supabase
+
 NAIROBI = ZoneInfo("Africa/Nairobi")
 
-load_dotenv()
 
 TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN")
 DATABASE_URL = os.getenv("DATABASE_URL")
 SERVICE_ROLE_KEY = os.getenv("SERVICE_ROLE_KEY")
 
-supabase: Client = create_client(DATABASE_URL, SERVICE_ROLE_KEY)
 
 logging.basicConfig(
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
@@ -120,7 +122,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         )
 
 
-def creat_telegram_app() -> Application:
+def create_telegram_app() -> Application:
     if not TELEGRAM_TOKEN:
         print("No telegram token")
         return
@@ -141,4 +143,4 @@ def creat_telegram_app() -> Application:
     return application
 
 
-telegram_app = creat_telegram_app()
+telegram_app = create_telegram_app()

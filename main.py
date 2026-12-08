@@ -25,20 +25,28 @@ logging.basicConfig(
 # --- Lifespan: Start Telegram bot when FastAPI boots ---
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Starts the Telegram bot in the background when FastAPI starts."""
-    # STARTUP
-    await telegram_app.initialize()
-    await telegram_app.updater.start_polling()
-    await telegram_app.start()
-    logging.info("✅ Telegram Bot started in background (Keeping Render awake!)")
+    logging.info("FASTAPI STARTUP BEGIN")
 
     yield
 
-    # SHUTDOWN
-    logging.info("🛑 Shutting down Telegram Bot...")
-    await telegram_app.updater.stop()
-    await telegram_app.stop()
-    await telegram_app.shutdown()
+    logging.info("FASTAPI SHUTDOWN")
+
+
+# async def lifespan(app: FastAPI):
+#     """Starts the Telegram bot in the background when FastAPI starts."""
+#     # STARTUP
+#     await telegram_app.initialize()
+#     await telegram_app.updater.start_polling()
+#     await telegram_app.start()
+#     logging.info("✅ Telegram Bot started in background (Keeping Render awake!)")
+#
+#     yield
+#
+#     # SHUTDOWN
+#     logging.info("🛑 Shutting down Telegram Bot...")
+#     await telegram_app.updater.stop()
+#     await telegram_app.stop()
+#     await telegram_app.shutdown()
 
 
 # --- Create Master FastAPI App ---

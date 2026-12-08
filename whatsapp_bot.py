@@ -3,17 +3,26 @@ import os
 
 import httpx
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Query, Request, Response
-from supabase import Client, create_client
-
-from telegram_bot import DATABASE_URL, SERVICE_ROLE_KEY, parse_transaction
 
 load_dotenv()
+from fastapi import FastAPI, HTTPException, Query, Request, Response
+
+from src.biasharabot.database import supabase
+from telegram_bot import DATABASE_URL, SERVICE_ROLE_KEY, parse_transaction
+
 WA_TOKEN = os.getenv("WHATSAPP_TOKEN")
 WA_PHONE_ID = os.getenv("WHATSAPP_PHONE_ID")
 VERIFY_TOKEN = os.getenv("VERIFY_TOKEN")
+WA_VERSION = os.getenv("WHATSAPP_API_VERSION", "v27.0")
 
-supabase: Client = create_client(DATABASE_URL, SERVICE_ROLE_KEY)
+logging.info(
+    "WhatsApp configuration: token=%s, phone_id=%s, verify_token=%s",
+    bool(WA_TOKEN),
+    bool(WA_PHONE_ID),
+    bool(VERIFY_TOKEN),
+)
+
+
 app = FastAPI()
 logging.basicConfig(
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s", level=logging.INFO
@@ -26,6 +35,10 @@ async def verify_webhook(
     hub_challenge: str = Query(None, alias="hub.challenge"),
     hub_verify_token: str = Query(None, alias="hub.verify_token"),
 ):
+    logging.info("Webhook verification requested")
+    logging.info("Mode: %s", hub_mode)
+    logging.info("Received token: %s", bool(hub_verify_token))
+    logging.info("Configured token: %s", bool(VERIFY_TOKEN))
     if hub_mode == "subscribe" and hub_verify_token == VERIFY_TOKEN:
         # Return the raw challenge as plain text, not as an int or JSON
         return Response(content=hub_challenge, media_type="text/plain")
@@ -48,10 +61,10 @@ async def handlewebhook(request: Request):
         phone_number = message["from"]
         if message.get("type") != "text":
             return {"success": True}
-            
+
         text = message["text"]["body"]
 
-    except (KeyError, IndexError):
+    except (KeyError, IndexError) as e:
         logging.warning(f"Unparseable webhook payload: {e} | data={data}")
         return {"success": True}
 
@@ -76,7 +89,7 @@ async def handlewebhook(request: Request):
 
 async def send_whatsapp_message(to_number: str, message: str):
     """Sends a text message back to the user via Meta's Graph API."""
-    url = f"https://graph.facebook.com/v18.0/{WA_PHONE_ID}/messages"
+    url = f"https://graph.facebook.com/{WA_VERSION}/{WA_PHONE_ID}/messages"
     headers = {
         "Authorization": f"Bearer {WA_TOKEN}",
         "Content-Type": "application/json",

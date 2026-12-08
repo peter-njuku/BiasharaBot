@@ -32,4 +32,5 @@ ENV PATH="/app/.venv/bin:$PATH" \
 USER appuser
 
 # Entry point: run the orchestrator
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "10000"]
+
+CMD ["sh", "-c", "uvicorn main:app --host 0.0.0.0 --port ${X_ZOHO_CATALYST_LISTEN_PORT:-9000}"]

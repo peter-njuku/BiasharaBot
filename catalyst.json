@@ -1,0 +1,12 @@
+{
+  "appsail": [
+    {
+      "source": "docker://biasharabot:latest",
+      "name": "biasharabot"
+    },
+    {
+      "source": "docker://biasharabot:latest",
+      "name": "biasharabotv0-0-1"
+    }
+  ]
+}
